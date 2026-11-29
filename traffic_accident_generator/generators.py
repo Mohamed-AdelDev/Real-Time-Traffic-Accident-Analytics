@@ -29,8 +29,10 @@ import random
 import numpy as np
 import pandas as pd
 
-import config as cfg
-
+try:
+    from . import config as cfg
+except ImportError:
+    import config as cfg
 
 # =====================================================================
 # 0. Small helper functions
