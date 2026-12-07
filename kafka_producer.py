@@ -1,25 +1,40 @@
 
 import argparse
 import json
-import time
+from itertools import islice
 
 from kafka import KafkaProducer
 
 from traffic_accident_generator.event_builder_example import (
-    iter_generated_events
+    iter_events
 )
 
 
 def main():
     parser = argparse.ArgumentParser()
 
-    parser.add_argument("--count", type=int, default=5)
-    parser.add_argument("--delay", type=float, default=3)
-    parser.add_argument("--seed", type=int, default=None)
+    parser.add_argument(
+        "--folder",
+        type=str,
+        default="data/sample_7000"
+    )
+
+    parser.add_argument(
+        "--count",
+        type=int,
+        default=None,
+        help="Maximum number of accidents to send. Default: all."
+    )
+
+    parser.add_argument(
+        "--delay",
+        type=float,
+        default=3
+    )
 
     args = parser.parse_args()
 
-    if args.count < 1:
+    if args.count is not None and args.count < 1:
         parser.error("--count must be at least 1")
 
     if args.delay < 0:
@@ -38,16 +53,20 @@ def main():
 
     print("Connected to Kafka successfully!")
     print("Topic: raw-accidents")
-    print(f"Accidents to generate: {args.count}")
+    print(f"Source folder: {args.folder}")
+    print(f"Maximum accidents: {args.count or 'ALL'}")
     print(f"Delay: {args.delay} seconds")
 
     sent = 0
 
     try:
-        events = iter_generated_events(
-            num_accidents=args.count,
-            seed=args.seed
+        events = iter_events(
+            folder=args.folder,
+            delay_seconds=args.delay
         )
+
+        if args.count is not None:
+            events = islice(events, args.count)
 
         for event in events:
             producer.send(
@@ -60,9 +79,6 @@ def main():
             accident_id = event["accident"]["accident_id"]
 
             print(f"[{sent}] Sent accident: {accident_id}")
-
-            if sent < args.count:
-                time.sleep(args.delay)
 
     except KeyboardInterrupt:
         print("\nProducer stopped by user.")
