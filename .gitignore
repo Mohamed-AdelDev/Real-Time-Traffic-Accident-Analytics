@@ -23,3 +23,11 @@ project_structure.txt
 .env
 .env.*
 !.env.example
+# Local producer state and replay backups
+data/producer_checkpoint.json
+data/spark_output_before_replay*/
+*.before
+*.before_*
+*.bak
+*.dump
+*.tmp

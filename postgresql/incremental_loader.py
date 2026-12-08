@@ -1,4 +1,4 @@
-
+﻿
 import argparse
 import os
 from pathlib import Path
@@ -86,15 +86,17 @@ def prepare_new_records(spark, cursor, table, id_column):
     source_columns = set(dataframe.columns)
     database_columns = get_database_columns(cursor, table)
 
-    if source_columns != set(database_columns):
-        missing = set(database_columns) - source_columns
-        extra = source_columns - set(database_columns)
+    # PostgreSQL columns must exist in the Spark DataFrame.
+    # Extra Spark columns are ignored.
+    missing = set(database_columns) - source_columns
 
+    if missing:
         raise ValueError(
             f"Schema mismatch in {table}. "
-            f"Missing: {missing}. Extra: {extra}"
+            f"Missing required columns: {missing}"
         )
 
+    # Keep only PostgreSQL columns, in database order.
     dataframe = dataframe.select(*database_columns)
 
     # Read IDs already stored in PostgreSQL.
@@ -126,12 +128,7 @@ def prepare_new_records(spark, cursor, table, id_column):
         for row in new_dataframe.collect()
     ]
 
-    print(f"Unique source records: {dataframe.count()}")
-    print(f"Existing database records: {len(existing_ids)}")
-    print(f"New records to insert: {len(records)}")
-
     return database_columns, records
-
 
 def insert_records(cursor, table, id_column, columns, records):
     if not records:

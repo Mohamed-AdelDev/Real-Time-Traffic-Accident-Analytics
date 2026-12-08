@@ -1,7 +1,12 @@
-﻿from pathlib import Path
+﻿
+import os
+from pathlib import Path
 
 # Kafka configuration
-KAFKA_BOOTSTRAP_SERVERS = "localhost:9092"
+KAFKA_BOOTSTRAP_SERVERS = os.getenv(
+    "KAFKA_BOOTSTRAP_SERVERS",
+    "localhost:9092"
+)
 KAFKA_TOPIC = "processed-accidents"
 
 # Spark configuration
@@ -15,6 +20,7 @@ TRIGGER_INTERVAL = "10 seconds"
 
 # Checkpoint configuration
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-CHECKPOINT_LOCATION = str(
-    PROJECT_ROOT / "checkpoints" / "spark_streaming"
+CHECKPOINT_LOCATION = os.getenv(
+    "SPARK_CHECKPOINT_LOCATION",
+    str(PROJECT_ROOT / "checkpoints" / "spark_streaming")
 )
