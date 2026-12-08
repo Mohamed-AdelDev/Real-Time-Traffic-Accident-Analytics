@@ -276,6 +276,34 @@ def main():
     connection = None
 
     try:
+        connection = get_connection()
+
+        print("=" * 60)
+        print("READING ACCIDENT IDs FROM POSTGRESQL")
+        print("=" * 60)
+
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT accident_id
+                FROM public.accidents
+                WHERE accident_id IS NOT NULL
+                """
+            )
+            pg_accident_ids = [
+                row[0] for row in cursor.fetchall()
+            ]
+
+        if not pg_accident_ids:
+            raise RuntimeError(
+                "PostgreSQL accidents table is empty. "
+                "Analytics rebuild cancelled."
+            )
+
+        print(
+            f"Accidents in PostgreSQL: {len(pg_accident_ids)}"
+        )
+
         print("=" * 60)
         print("READING HISTORICAL KAFKA DATA")
         print("=" * 60)
@@ -319,6 +347,17 @@ def main():
             valid_events
         )
 
+        pg_ids_df = spark.createDataFrame(
+            [(accident_id,) for accident_id in pg_accident_ids],
+            ["accident_id"],
+        )
+
+        accidents_df = accidents_df.join(
+            pg_ids_df,
+            on="accident_id",
+            how="inner",
+        )
+
         before_deduplication = accidents_df.count()
 
         accidents_df = accidents_df.dropDuplicates(
@@ -327,12 +366,21 @@ def main():
 
         unique_accidents = accidents_df.count()
 
-        print(f"Valid transformed events: {before_deduplication}")
-        print(f"Unique accidents: {unique_accidents}")
+        print(f"Kafka events matching PostgreSQL IDs: {before_deduplication}")
+        print(f"Unique accidents in PostgreSQL: {len(pg_accident_ids)}")
+        print(f"Unique matching Kafka accidents: {unique_accidents}")
         print(
             f"Duplicate accident records removed: "
             f"{before_deduplication - unique_accidents}"
         )
+
+        if unique_accidents != len(pg_accident_ids):
+            raise RuntimeError(
+                "Not all PostgreSQL accidents were found in Kafka. "
+                f"PostgreSQL: {len(pg_accident_ids)}, "
+                f"Kafka matches: {unique_accidents}. "
+                "Analytics rebuild cancelled."
+            )
 
         print("\nBUILDING 14 ANALYTICS TABLES")
 
@@ -341,8 +389,6 @@ def main():
         validate_analytics(analytics)
 
         print(f"Analytics tables generated: {len(analytics)}")
-
-        connection = get_connection()
 
         with connection.cursor() as cursor:
             prepared = prepare_database(
